@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Algoritmo de Cristian — Simulador</title>
+    <style>
+        :root {
+            --bg: #030712;
+            --card: #0b1329;
+            --neon-cyan: #00f2fe;
+            --neon-magenta: #ff007f;
+            --neon-green: #39ff14;
+            --neon-orange: #ffaa00;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg);
+            color: #f1f5f9;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            padding: 24px 16px;
+            min-height: 100vh;
+        }
+
+        /* ── Header ── */
+        header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+        header h1 {
+            font-size: clamp(1.4rem, 4vw, 2.4rem);
+            color: var(--neon-cyan);
+            text-shadow: 0 0 18px rgba(0,242,254,0.55);
+            font-family: 'Courier New', monospace;
+            letter-spacing: 2px;
+        }
+        header p {
+            color: #64748b;
+            margin-top: 6px;
+            font-size: 0.95rem;
+        }
+        #db-status {
+            display: inline-block;
+            margin-top: 10px;
+            font-size: 0.82rem;
+            padding: 4px 12px;
+            border-radius: 20px;
+            border: 1px solid #334155;
+            color: #94a3b8;
+        }
+
+        /* ── Relojes ── */
+        .clocks-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            max-width: 1100px;
+            margin: 0 auto 24px auto;
+        }
+        @media (max-width: 640px) {
+            .clocks-container { grid-template-columns: 1fr; }
+        }
+
+        .clock-card {
+            background: var(--card);
+            border: 2px solid #1e293b;
+            border-radius: 20px;
+            padding: 28px 20px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            transition: border-color 0.4s;
+        }
+        .clock-card.client  { border-color: var(--neon-magenta); }
+        .clock-card.server  { border-color: var(--neon-cyan); }
+
+        .clock-title {
+            font-size: 1rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #94a3b8;
+            margin-bottom: 16px;
+        }
+
+        .digital-display {
+            font-family: 'Courier New', monospace;
+            font-size: clamp(1.6rem, 5vw, 3rem);
+            font-weight: bold;
+            padding: 18px 12px;
+            background: #020617;
+            border-radius: 12px;
+            border: 1px solid #1e293b;
+            display: block;
+            letter-spacing: 2px;
+            color: var(--neon-green);
+            text-shadow: 0 0 14px rgba(57,255,20,0.45);
+        }
+        .clock-card.client .digital-display {
+            color: var(--neon-orange);
+            text-shadow: 0 0 14px rgba(255,170,0,0.45);
+        }
+
+        .status-badge {
+            display: inline-block;
+            margin-top: 14px;
+            padding: 5px 14px;
+            border-radius: 20px;
+            font-size: 0.82rem;
+            font-weight: bold;
+            background: #1e293b;
+            transition: all 0.35s ease;
+        }
+
+        /* ── Canal de red ── */
+        .network-channel {
+            max-width: 1100px;
+            margin: 0 auto 24px auto;
+            background: #020617;
+            border: 1px dashed #334155;
+            height: 56px;
+            border-radius: 28px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 32px;
+        }
+        .network-channel span {
+            color: #475569;
+            font-size: 0.85rem;
+            font-weight: bold;
+            z-index: 1;
+        }
+        .packet-particle {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: var(--neon-cyan);
+            border-radius: 50%;
+            box-shadow: 0 0 14px var(--neon-cyan), 0 0 28px var(--neon-cyan);
+            left: 32px;
+            display: none;
+        }
+
+        /* ── Panel de control ── */
+        .control-panel {
+            max-width: 1100px;
+            margin: 0 auto;
+            background: var(--card);
+            border: 1px solid #1e293b;
+            border-radius: 16px;
+            padding: 28px;
+            display: grid;
+            grid-template-columns: 1.5fr 1fr;
+            gap: 24px;
+            align-items: center;
+        }
+        @media (max-width: 640px) {
+            .control-panel { grid-template-columns: 1fr; }
+        }
+
+        .slider-group { display: flex; flex-direction: column; gap: 10px; }
+        .slider-group label { color: #94a3b8; font-weight: bold; font-size: 0.95rem; }
+
+        input[type="range"] {
+            width: 100%;
+            height: 8px;
+            border-radius: 5px;
+            outline: none;
+            accent-color: var(--neon-cyan);
+        }
+
+        .action-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        button {
+            border: none;
+            padding: 14px;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .btn-sync {
+            background: linear-gradient(135deg, #00f2fe, #4facfe);
+            color: #000;
+        }
+        .btn-sync:hover:not(:disabled) {
+            transform: scale(1.04);
+            box-shadow: 0 0 18px var(--neon-cyan);
+        }
+
+        .btn-reset {
+            background: linear-gradient(135deg, #334155, #1e293b);
+            color: #f1f5f9;
+            border: 1px solid #475569;
+        }
+        .btn-reset:hover:not(:disabled) {
+            background: linear-gradient(135deg, #475569, #334155);
+            transform: scale(1.04);
+        }
+
+        .btn-pdf {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, #ff007f, #aa00ff);
+            color: #fff;
+            font-size: 0.95rem;
+            padding: 13px;
+        }
+        .btn-pdf:hover {
+            transform: scale(1.02);
+            box-shadow: 0 0 18px rgba(255,0,127,0.5);
+        }
+
+        /* ── Resultados ── */
+        .results-box {
+            grid-column: 1 / -1;
+            background: #020617;
+            border: 1px solid #1e293b;
+            padding: 14px 18px;
+            border-radius: 10px;
+            font-family: monospace;
+            font-size: 0.9rem;
+            display: none;
+            line-height: 1.8;
+        }
+
+        /* ── Animación sincronizado ── */
+        .clock-card.client.synced { border-color: var(--neon-green); }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>CRISTIAN'S CLOCK SYNCHRONIZATION</h1>
+    <p>Verificación visual de Relojes Distribuidos mediante análisis de RTT</p>
+    <div id="db-status">Verificando conexión a la base de datos…</div>
+</header>
+
+<div class="clocks-container">
+    <div class="clock-card client" id="client-card">
+        <div class="clock-title">💻 Reloj del Cliente (Local)</div>
+        <span id="client-clock" class="digital-display">00:00:00.000</span>
+        <div>
+            <span id="client-status" class="status-badge"
+                  style="color:var(--neon-orange); border:1px solid var(--neon-orange);">
+                ⚠️ DESINCRONIZADO (-4.5s)
+            </span>
+        </div>
+    </div>
+
+    <div class="clock-card server">
+        <div class="clock-title">🖥️ Reloj del Servidor (Hora Patrón)</div>
+        <span id="server-clock" class="digital-display">00:00:00.000</span>
+        <div>
+            <span class="status-badge"
+                  style="color:var(--neon-cyan); border:1px solid var(--neon-cyan);">
+                🌐 FUENTE UTC PATRÓN
+            </span>
+        </div>
+    </div>
+</div>
+
+<div class="network-channel">
+    <span>TX Line</span>
+    <div id="packet" class="packet-particle"></div>
+    <span>RX Line</span>
+</div>
+
+<div class="control-panel">
+
+    <div class="slider-group">
+        <label>
+            Latencia de Red configurable
+            (RTT: <span id="rtt-val" style="color:var(--neon-cyan)">200</span> ms)
+        </label>
+        <input type="range" id="rtt-slider" min="40" max="2000" value="200"
+               oninput="document.getElementById('rtt-val').innerText=this.value">
+    </div>
+
+    <div class="action-buttons">
+        <button class="btn-sync" id="btn-sync" onclick="iniciarSincronizacion()">⚡ Sincronizar</button>
+        <button class="btn-reset" onclick="reiniciarSimulacion()">🔄 Reiniciar</button>
+        <button class="btn-pdf" onclick="window.location.href='/api/reporte_pdf'">
+            📥 Exportar Auditoría de Tiempos a PDF
+        </button>
+    </div>
+
+    <div id="results" class="results-box">
+        <span style="color:var(--neon-green)">✔ ¡Algoritmo Completado!</span><br>
+        Fórmula: <span style="color:var(--neon-cyan)">T_new = T_server + (RTT / 2)</span><br>
+        Margen de Precisión: <span id="precision-val" style="color:var(--neon-orange)">-</span>
+    </div>
+
+</div>
+
+<script>
+    let clientDriftOffset = -4500;
+    let sincronizando = false;
+
+    // ── Relojes en tiempo real ──
+    setInterval(() => {
+        const ahora = Date.now();
+        document.getElementById('server-clock').innerText = formatTime(ahora);
+        document.getElementById('client-clock').innerText = formatTime(ahora + clientDriftOffset);
+    }, 1);
+
+    function formatTime(ts) {
+        const d = new Date(ts);
+        return [
+            String(d.getHours()).padStart(2,'0'),
+            String(d.getMinutes()).padStart(2,'0'),
+            String(d.getSeconds()).padStart(2,'0')
+        ].join(':') + '.' + String(d.getMilliseconds()).padStart(3,'0');
+    }
+
+    function desbloquearBtn() {
+        sincronizando = false;
+        document.getElementById('btn-sync').disabled = false;
+    }
+
+    function ocultarParticula() {
+        const p = document.getElementById('packet');
+        p.style.transition = 'none';
+        p.style.display = 'none';
+    }
+
+    // ── Verificar BD al cargar ──
+    window.addEventListener('load', async () => {
+        try {
+            const r = await fetch('/api/estado');
+            const d = await r.json();
+            const el = document.getElementById('db-status');
+            if (d.db_conectado) {
+                el.innerText = '🟢 Base de datos Neon: conectada';
+                el.style.color = 'var(--neon-green)';
+                el.style.borderColor = 'var(--neon-green)';
+            } else {
+                el.innerText = '🟡 Sin BD: modo solo memoria';
+                el.style.color = 'var(--neon-orange)';
+                el.style.borderColor = 'var(--neon-orange)';
+            }
+        } catch(e) {}
+    });
+
+    // ── Sincronización ──
+    async function iniciarSincronizacion() {
+        if (sincronizando) return;
+        sincronizando = true;
+        document.getElementById('btn-sync').disabled = true;
+
+        const rtt    = parseInt(document.getElementById('rtt-slider').value);
+        const packet = document.getElementById('packet');
+        const durIda = Math.min(rtt / 2000, 1.5); // máx 1.5s de animación
+
+        try {
+            // Animación ida
+            packet.style.transition = 'none';
+            packet.style.left = '32px';
+            packet.style.display = 'block';
+            void packet.offsetWidth; // reflow forzado
+            packet.style.transition = `left ${durIda}s linear`;
+            packet.style.left = 'calc(100% - 46px)';
+
+            // Capturar tiempo ANTES del fetch (algoritmo de Cristian correcto)
+            const t1 = Date.now();
+
+            // Esperar animación ida y llamar al servidor en paralelo
+            const [_, response] = await Promise.all([
+                sleep(rtt / 2),
+                fetch('/api/sincronizar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ rtt, t_min: 10 })
+                })
+            ]);
+
+            const t4 = Date.now(); // tiempo al recibir respuesta
+            const data = await response.json();
+
+            // Animación vuelta
+            packet.style.transition = `left ${durIda}s linear`;
+            packet.style.left = '32px';
+            await sleep(Math.min(rtt / 2, 1500));
+            ocultarParticula();
+
+            if (data.success) {
+                // Fórmula Cristian correcta: offset = T_server - ((t4 + t1) / 2)
+                // Esto sincroniza el reloj del cliente al tiempo real del servidor
+                const offset = data.t_server - ((t4 + t1) / 2);
+                clientDriftOffset = offset;
+
+                const badge = document.getElementById('client-status');
+                badge.innerText = '✔ SINCRONIZADO (Cristian OK)';
+                badge.style.color = 'var(--neon-green)';
+                badge.style.borderColor = 'var(--neon-green)';
+
+                document.getElementById('client-card').classList.add('synced');
+                document.getElementById('precision-val').innerText = data.precision;
+                document.getElementById('results').style.display = 'block';
+            }
+
+        } catch(err) {
+            console.error('Error en sincronización:', err);
+            ocultarParticula();
+        } finally {
+            // SIEMPRE desbloquear, aunque haya error
+            desbloquearBtn();
+        }
+    }
+
+    // ── Reiniciar ──
+    async function reiniciarSimulacion() {
+        // Desbloquear inmediatamente aunque esté colgado
+        ocultarParticula();
+        desbloquearBtn();
+
+        try {
+            await fetch('/api/reiniciar', { method: 'POST' });
+        } catch(e) {}
+
+        clientDriftOffset = -4500;
+
+        const badge = document.getElementById('client-status');
+        badge.innerText = '⚠️ DESINCRONIZADO (-4.5s)';
+        badge.style.color = 'var(--neon-orange)';
+        badge.style.borderColor = 'var(--neon-orange)';
+
+        document.getElementById('client-card').classList.remove('synced');
+        document.getElementById('results').style.display = 'none';
+    }
+
+    function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+</script>
+
+</body>
+</html>
